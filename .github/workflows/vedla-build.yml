@@ -2,26 +2,29 @@
 name: Build Vedla Webmail
 
 on:
-  workflow_run:
-    workflows: ["CI: Unit tests"]
-    types: [completed]
-    branches: [main]
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: vedla-build-main
+  group: vedla-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+  tests:
+    name: Run upstream tests
+    uses: ./.github/workflows/vedla-tests.yml
+    permissions:
+      contents: read
 
+  build:
+    name: Build and publish
+    needs: tests
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     permissions:
@@ -32,7 +35,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
       - name: Set up Docker Buildx
@@ -53,9 +55,9 @@ jobs:
           platforms: linux/amd64
           tags: |
             ghcr.io/vedla/webmail:latest
-            ghcr.io/vedla/webmail:${{ github.event.workflow_run.head_sha }}
+            ghcr.io/vedla/webmail:${{ github.sha }}
           build-args: |
-            GIT_COMMIT=${{ github.event.workflow_run.head_sha }}
-            BULWARK_BUILD_SEED=${{ github.event.workflow_run.head_sha }}
+            GIT_COMMIT=${{ github.sha }}
+            BULWARK_BUILD_SEED=${{ github.sha }}
             NEXT_PUBLIC_BASE_PATH=/webmail
             NEXT_PUBLIC_LOCALE_PREFIX=always
